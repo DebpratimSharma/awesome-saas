@@ -1,8 +1,8 @@
 
-import { alchemystClient } from "./client/client";
-const client = alchemystClient;
+import { getAlchemystClient } from "./client/client";
 
 export async function addContext(prompt: string, evaluationResult?: unknown) {
+    const client = getAlchemystClient();
     const content = evaluationResult 
         ? `PROMPT: ${prompt}\n\nEVALUATION RESULT: ${JSON.stringify(evaluationResult, null, 2)}`
         : prompt;

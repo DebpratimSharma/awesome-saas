@@ -3,9 +3,10 @@
  * @returns {string}
  */
 const processTags = (tags) => {
+  if (!Array.isArray(tags)) return "";
   return tags
     .filter((tag) => tag.includes("alchemyst-awesome-saas"))
-    .map((tag) => tag.replace("alchemyst-awesome-saas", "").replace("-", " "))
+    .map((tag) => tag.replace("alchemyst-awesome-saas", "").replace(/-/g, " ").trim())
     .filter(res => res.length > 0)
     .join(", ");
 };
@@ -233,6 +234,21 @@ const generateTopicBadges = (topics) => {
   }).join('\n      ');
 };
 
+const extractAgentDescription = async (agentName) => {
+  try {
+    const res = await fetch(`https://raw.githubusercontent.com/Alchemyst-ai/awesome-saas/main/agents/${encodeURIComponent(agentName)}/README.md`);
+    if (!res.ok) return "AI agent built by the community";
+    const text = await res.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim());
+    const descLine = lines.find(
+      (l) => l.length > 15 && !l.startsWith("#") && !l.startsWith("!") && !l.startsWith("<") && !l.startsWith("---") && !l.startsWith("```")
+    );
+    return descLine ? descLine.replace(/[*_`]/g, "").slice(0, 160) : "AI agent built by the community";
+  } catch {
+    return "AI agent built by the community";
+  }
+};
+
 const gatherAgentsFromAwesomeSaas = () => {
  let agentsSection = '';
 
@@ -240,11 +256,14 @@ const gatherAgentsFromAwesomeSaas = () => {
    .then((res) => {
       if (!res.ok) {
       console.error("❌ Failed to fetch repo tree:", res.status);
-      return "⚠️ Could not fetch agents from awesome-saas.";
+      return null;
       }
       return res.json();
    })
-   .then((tree) => {
+   .then(async (tree) => {
+      if (!tree || !Array.isArray(tree.tree)) {
+        return "⚠️ Could not fetch agents from awesome-saas.";
+      }
       const agents = tree.tree
         .filter((item) => item.path.match(/^agents\/[^/]+\/README\.md$/))
         .map((item) => item.path.match(/^agents\/([^/]+)\/README\.md$/)[1]);
@@ -253,6 +272,8 @@ const gatherAgentsFromAwesomeSaas = () => {
         console.log("⚠️ No agents found.");
         return '';
       }
+
+      const descriptions = await Promise.all(agents.map((name) => extractAgentDescription(name)));
 
       agentsSection += `
   <h2 align="center">🧠 Community AI Agents</h2>
@@ -267,14 +288,14 @@ const gatherAgentsFromAwesomeSaas = () => {
     <tbody>
   `;
 
-      agents.forEach((agentName) => {
+      agents.forEach((agentName, idx) => {
         agentsSection += `<tr>
 <td>
 <a href="https://github.com/Alchemyst-ai/awesome-saas/tree/main/agents/${agentName}">
 <img src="https://img.shields.io/badge/${agentName.replace(/-/g, '--')}-1f2937?style=for-the-badge&logo=github" alt="${agentName}" />
 </a>
 </td>
-<td>AI agent built by the community</td>
+<td>${descriptions[idx]}</td>
 </tr>`;
       });
 
@@ -292,19 +313,19 @@ const gatherAgentsFromAwesomeSaas = () => {
 
 
 
-const gatherReposFromTeam = () => {
-  let gatheredTeamRepoInfo = '';
-  return fetch("https://api.github.com/users/alchemyst-ai/repos")
-    .then((res) => res.json())
-    .then((repoDataForTeam) => {
-      const teamRepos = repoDataForTeam.filter(entry => entry.topics.includes("alchemyst-awesome-saas"));
-      gatheredTeamRepoInfo += preMessageForTeam(teamRepos.length);
+const gatherReposFromTeam = (repoDataForTeam) => {
+  try {
+    let gatheredTeamRepoInfo = '';
+    const teamRepos = (Array.isArray(repoDataForTeam) ? repoDataForTeam : []).filter(
+      entry => Array.isArray(entry.topics) && entry.topics.includes("alchemyst-awesome-saas")
+    );
+    gatheredTeamRepoInfo += preMessageForTeam(teamRepos.length);
 
-      teamRepos.forEach((entry) => {
-        const topics = processTags(entry.topics);
-        const topicBadges = topics ? generateTopicBadges(topics) : '';
+    teamRepos.forEach((entry) => {
+      const topics = processTags(entry.topics);
+      const topicBadges = topics ? generateTopicBadges(topics) : '';
 
-        gatheredTeamRepoInfo += `
+      gatheredTeamRepoInfo += `
   <tr>
     <td>
       <a href="https://github.com/${entry.full_name}">
@@ -319,38 +340,34 @@ const gatherReposFromTeam = () => {
       ${topicBadges}
     </td>
   </tr>`;
-      });
-
-      gatheredTeamRepoInfo += postMessageForTeam();
-      return gatheredTeamRepoInfo;
-    })
-    .catch(error => {
-      console.log("An error was encountered while gathering team repos: " + error);
-      return `An error was encountered while gathering team repos. If you see this, don't worry - we'll get it up ASAP!`;
     });
+
+    gatheredTeamRepoInfo += postMessageForTeam();
+    return gatheredTeamRepoInfo;
+  } catch (error) {
+    console.log("An error was encountered while gathering team repos: " + error);
+    return `An error was encountered while gathering team repos. If you see this, don't worry - we'll get it up ASAP!`;
+  }
 };
 
-const gatherReposFromCommunity = () => {
-  let gatheredCommunityRepoInfo = '';
-  return fetch("https://api.github.com/search/repositories?q=topic:alchemyst-awesome-saas")
-    .then((res) => res.json())
-    .then((data) => data.items ?? [])
-    .then((communityRepoData) => {
-      const communityRepos = communityRepoData
-        .filter(entry => !entry.full_name.toLowerCase().startsWith("alchemyst-ai"))
-        .sort((a, b) => a.full_name.localeCompare(b.full_name));
+const gatherReposFromCommunity = (communityRepoData) => {
+  try {
+    let gatheredCommunityRepoInfo = '';
+    const communityRepos = (Array.isArray(communityRepoData) ? communityRepoData : [])
+      .filter(entry => !entry.full_name.toLowerCase().startsWith("alchemyst-ai"))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
 
-      const communityStargazersCount = communityRepos.reduce((acc, curr) => {
-        return acc + curr.stargazers_count;
-      }, 0)
+    const communityStargazersCount = communityRepos.reduce((acc, curr) => {
+      return acc + (curr.stargazers_count || 0);
+    }, 0);
 
-      gatheredCommunityRepoInfo += preMessageForCommunity(communityRepos.length, communityStargazersCount);
+    gatheredCommunityRepoInfo += preMessageForCommunity(communityRepos.length, communityStargazersCount);
 
-      communityRepos.forEach((entry) => {
-        const topics = processTags(entry.topics);
-        const topicBadges = topics ? generateTopicBadges(topics) : '-';
+    communityRepos.forEach((entry) => {
+      const topics = processTags(entry.topics);
+      const topicBadges = topics ? generateTopicBadges(topics) : '-';
 
-        gatheredCommunityRepoInfo += `
+      gatheredCommunityRepoInfo += `
   <tr>
     <td>
       <a href="https://github.com/${entry.full_name}">
@@ -365,34 +382,31 @@ const gatherReposFromCommunity = () => {
       ${topicBadges}
     </td>
   </tr>`;
-      });
-
-      gatheredCommunityRepoInfo += postMessageForCommunity();
-      return gatheredCommunityRepoInfo;
-    })
-    .catch(error => {
-      console.log("An error was encountered while gathering community repos: " + error);
-      return `An error was encountered while gathering community repos. If you see this, don't worry - we'll get it up ASAP!`;
     });
+
+    gatheredCommunityRepoInfo += postMessageForCommunity();
+    return gatheredCommunityRepoInfo;
+  } catch (error) {
+    console.log("An error was encountered while gathering community repos: " + error);
+    return `An error was encountered while gathering community repos. If you see this, don't worry - we'll get it up ASAP!`;
+  }
 };
 
 const main = async () => {
   let finalString = ``;
 
-  // Get repo data to count projects
-  const teamRepoData = await fetch("https://api.github.com/users/alchemyst-ai/repos")
-    .then(res => res.json())
+  const teamRepoData = await fetch("https://api.github.com/users/alchemyst-ai/repos?per_page=100")
+    .then(res => res.ok ? res.json() : [])
     .catch(() => []);
 
-  const communityRepoData = await fetch("https://api.github.com/search/repositories?q=topic:alchemyst-awesome-saas")
-    .then(res => res.json())
+  const communityRepoData = await fetch("https://api.github.com/search/repositories?q=topic:alchemyst-awesome-saas&per_page=100")
+    .then(res => res.ok ? res.json() : { items: [] })
     .then(data => data.items ?? [])
     .catch(() => []);
 
-  const teamCount = teamRepoData.filter(entry => entry.topics?.includes("alchemyst-awesome-saas")).length;
+  const teamCount = (Array.isArray(teamRepoData) ? teamRepoData : []).filter(entry => Array.isArray(entry.topics) && entry.topics.includes("alchemyst-awesome-saas")).length;
   const communityCount = communityRepoData.filter(entry => !entry.full_name.toLowerCase().startsWith("alchemyst-ai")).length;
 
-  // Create introduction with dynamic counts
   const intro = introduction()
     .replace('TEAM_COUNT', teamCount)
     .replace('COMMUNITY_COUNT', communityCount);
@@ -402,10 +416,10 @@ const main = async () => {
   const agentList = await gatherAgentsFromAwesomeSaas();
   finalString += agentList;
 
-  const teamRepoInfo = await gatherReposFromTeam();
+  const teamRepoInfo = gatherReposFromTeam(teamRepoData);
   finalString += teamRepoInfo;
 
-  const communityRepoInfo = await gatherReposFromCommunity();
+  const communityRepoInfo = gatherReposFromCommunity(communityRepoData);
   finalString += communityRepoInfo;
 
   const finalStringWithToc = intro + toc(finalString) + finalString;

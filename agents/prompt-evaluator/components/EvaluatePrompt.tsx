@@ -9,24 +9,29 @@ import getApiData from "@/lib/GetApiData";
 
 export default function EvaluatePrompt() {
   const [value, setValue] = useState("");
-  const { refetch, isFetching } = useQuery({
-    queryKey: ["prompt-evaluator"],
+  const { refetch, isFetching, isError, error } = useQuery({
+    queryKey: ["prompt-evaluator", value],
     queryFn: () => getApiData(value),
     enabled: false,
   });
 
-  const handleButton = async() => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (value.trim() === "" || isFetching) return;
     try{
       await refetch();
     }
-    catch(error){
-      console.error(error);
+    catch(err){
+      console.error(err);
     }
   };
 
   return (
     <div className="w-full flex justify-center py-10">
-      <div className="w-full max-w-5xl rounded-2xl backdrop-blur-md p-6 flex flex-col gap-2 transition-all duration-300">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-5xl rounded-2xl backdrop-blur-md p-6 flex flex-col gap-2 transition-all duration-300"
+      >
         <Label
           htmlFor="prompt"
           className="text-slate-700 text-sm font-medium mb-1"
@@ -36,6 +41,7 @@ export default function EvaluatePrompt() {
 
         <div className="flex flex-col md:flex-row items-center gap-2 w-full">
           <Input
+            id="prompt"
             value={value}
             onChange={(e) => {setValue(e.target.value)}}
             placeholder="Type your prompt here..."
@@ -43,16 +49,21 @@ export default function EvaluatePrompt() {
           />
 
           <Button
+            type="submit"
             variant="secondary"
             size="lg"
-            onClick={handleButton}
             disabled={value.trim() === "" || isFetching}
             className="h-[45px] px-6 rounded-xl bg-black text-white text-[15px] font-medium hover:opacity-90 transition-all whitespace-nowrap"
           >
             {isFetching ? "Processing" : "Evaluate"}
           </Button>
         </div>
-      </div>
+        {isError && (
+          <p className="text-sm text-red-600 mt-1" role="alert">
+            {error instanceof Error ? error.message : "Failed to evaluate prompt. Please try again."}
+          </p>
+        )}
+      </form>
     </div>
   );
 }
