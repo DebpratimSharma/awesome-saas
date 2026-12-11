@@ -25,8 +25,20 @@ A powerful, real-time company research application built with Python, Streamlit,
 ## 📋 Prerequisites
 
 - Python 3.8+
-- AlchemystAI API Key
-- Gemini API Key
+- AlchemystAI API Key and Gemini API Key for live research only
+
+## Run Without API Keys
+
+Copy `.env.example` to `.env`. It enables local demo mode by default:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Demo reports are synthetic placeholders for testing the interface and downloads. Uploaded files are not sent to any service or included in the sample report.
+
+To use live research instead, set `COMPANY_RESEARCH_DEMO_MODE=false` in `.env` and provide valid `ALCHEMYST_API_KEY` and `GEMINI_API_KEY` values.
 
 ## ⚡ Quick Start
 

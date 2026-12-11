@@ -11,7 +11,7 @@ const processContributorStats = (repos) => {
   const contributorStats = new Map();
 
   repos.forEach(repo => {
-    if (!repo.topics.includes("alchemyst-awesome-saas")) return;
+    if (!Array.isArray(repo.topics) || !repo.topics.includes("alchemyst-awesome-saas")) return;
 
     const owner = repo.owner.login;
     if (owner.toLowerCase() === 'alchemyst-ai') return; // Skip official repos
@@ -83,8 +83,11 @@ const createLeaderboardString = (contributorStats) => {
 const generateLeaderboard = async () => {
   try {
     const response = await fetch(
-      "https://api.github.com/search/repositories?q=topic:alchemyst-awesome-saas"
+      "https://api.github.com/search/repositories?q=topic:alchemyst-awesome-saas&per_page=100"
     );
+    if (!response.ok) {
+      throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+    }
     const data = await response.json();
     const repos = data.items || [];
 

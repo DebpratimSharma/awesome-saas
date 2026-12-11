@@ -5,15 +5,19 @@ import { llmEvaluation } from "./llmEvaluation";
 import { v4 as uuidv4 } from "uuid";
 import { searchContext } from "@/lib/alchemyst";
 dotenv.config();
-import { addContext } from "@/lib/addContext";  
-if (!process.env.GOOGLE_API_KEY) {
-  throw new Error("GOOGLE_API_KEY is not set in environment variables. Please add it to your .env.local file.");
-}
+import { addContext } from "@/lib/addContext";
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY || "");
+function getGeminiClient(): GoogleGenerativeAI {
+  const apiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || "";
+  if (!apiKey) {
+    throw new Error("GOOGLE_API_KEY is not set in environment variables. Please add it to your .env.local file.");
+  }
+  return new GoogleGenerativeAI(apiKey);
+}
 
 export async function PromptEvaluator(prompt: string):Promise<EvaluationResults>{
     try{
+        const genAI = getGeminiClient();
         //adding only prompt to context
         await addContext(prompt);
         

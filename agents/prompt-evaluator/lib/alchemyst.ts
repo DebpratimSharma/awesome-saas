@@ -1,7 +1,7 @@
-import { alchemystClient } from "./client/client";
-const client = alchemystClient;
+import { getAlchemystClient } from "./client/client";
 
 export async function searchContext(query:string){
+    const client = getAlchemystClient();
     const {contexts} = await client.v1.context.search({
         query,
         similarity_threshold: 0.8,

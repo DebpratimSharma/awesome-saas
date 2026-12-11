@@ -1,8 +1,13 @@
-import streamlit as st
-from alchemyst import initiate_company_research, add_content
-import time
+import html
 import os
+import time
 from io import StringIO
+
+import streamlit as st
+from dotenv import load_dotenv
+
+load_dotenv()
+DEMO_MODE = os.getenv("COMPANY_RESEARCH_DEMO_MODE", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 # Page configuration
 st.set_page_config(
@@ -58,8 +63,44 @@ st.markdown("""
         border-radius: 8px;
         border-left: 4px solid #10B981;
     }
+    .st-key-report-download {
+        margin-top: 24px;
+    }
 </style>
 """, unsafe_allow_html=True)
+
+
+def create_demo_report(company_name: str) -> str:
+    safe_company_name = html.escape(company_name.strip())
+    return f"""# DEMO REPORT: {safe_company_name}
+
+> This is synthetic sample content for testing the interface. It is not researched or verified.
+
+## Executive Summary
+
+This placeholder demonstrates the report layout for {safe_company_name}. No external sources or AI services were used.
+
+## Company Background
+
+Replace this section with verified company history, leadership, and business model details.
+
+## Market and Audience
+
+Replace this section with sourced market size, customer segments, and competitive analysis.
+
+## Financial Landscape
+
+No financial data was retrieved in demo mode. Verify funding, revenue, and valuation claims against reliable sources.
+
+## Opportunities and Risks
+
+- Opportunity: use this section to summarize evidence-backed growth drivers.
+- Risk: use this section to document uncertainties and sources that need review.
+
+## Sources
+
+None. This report was generated locally as demo content.
+"""
 
 class StreamlitResearchApp:
     def __init__(self):
@@ -90,6 +131,9 @@ class StreamlitResearchApp:
             
             # Display uploaded files section
             self._render_files_section()
+
+            if DEMO_MODE:
+                st.info("Demo mode is on. Uploaded files stay local and are not analyzed.")
             
             # Tips section
             st.markdown("---")
@@ -118,11 +162,14 @@ class StreamlitResearchApp:
                     'size': uploaded_file.size,
                     'content': file_content
                 })
-                add_content(
-                    fileName=uploaded_file.name,
-                    fileType=uploaded_file.type, 
-                    content=file_content
-                )
+                if not DEMO_MODE:
+                    from alchemyst import add_content
+
+                    add_content(
+                        fileName=uploaded_file.name,
+                        fileType=uploaded_file.type,
+                        content=file_content
+                    )
 
     def _render_files_section(self):
         """Render uploaded files section"""
@@ -239,11 +286,17 @@ class StreamlitResearchApp:
             if st.session_state.uploaded_files:
                 uploaded_content = "\n".join([file['content'] for file in st.session_state.uploaded_files])
             
-            # Call initiate_company_research with uploaded content
-            final_report = initiate_company_research(
-                query=company_name,
-                callback=self.update_callback
-            )
+            if DEMO_MODE:
+                self.update_callback("status", "Demo mode: no AI services were called.")
+                final_report = create_demo_report(company_name)
+                self.update_callback("content", final_report)
+            else:
+                from alchemyst import initiate_company_research
+
+                final_report = initiate_company_research(
+                    query=company_name,
+                    callback=self.update_callback
+                )
             
             self._update_ui_while_processing(status_placeholder, report_placeholder, final_report)
             return final_report
@@ -328,13 +381,14 @@ class StreamlitResearchApp:
                 st.session_state.company_name = company_name
                 
                 # Add download button
-                st.download_button(
-                    label="📄 Download Report",
-                    data=final_report,
-                    file_name=f"{company_name}_research_report.txt",
-                    mime="text/plain",
-                    use_container_width=True
-                )
+                with st.container(key="report-download"):
+                    st.download_button(
+                        label="📄 Download Report",
+                        data=final_report,
+                        file_name=f"{company_name}_research_report.txt",
+                        mime="text/plain",
+                        use_container_width=True
+                    )
 
             else:
                 # Error is already shown in the streaming section
